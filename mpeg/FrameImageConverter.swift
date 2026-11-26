@@ -17,7 +17,7 @@ import Foundation
  `Frame.convert(to:destination:stride:)` if it is not available.
  */
 final class FrameImageConverter {
-    private var conversion = vImage_YpCbCrToARGB()
+    private var conversion: vImage_YpCbCrToARGB
     private let hasConversion: Bool
     private let colorSpace = CGColorSpaceCreateDeviceRGB()
 
@@ -32,14 +32,16 @@ final class FrameImageConverter {
             YpMax: 255, YpMin: 0,
             CbCrMax: 255, CbCrMin: 0
         )
+        var conversion = vImage_YpCbCrToARGB()
         let error = vImageConvert_YpCbCrToARGB_GenerateConversion(
             kvImage_YpCbCrToARGBMatrix_ITU_R_601_4!,
             &pixelRange,
-            &self.conversion,
+            &conversion,
             kvImage420Yp8_Cb8_Cr8,
             kvImageARGB8888,
             vImage_Flags(kvImageNoFlags)
         )
+        self.conversion = conversion
         self.hasConversion = error == kvImageNoError
     }
 

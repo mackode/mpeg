@@ -16,11 +16,21 @@ import AVFoundation
 final class AudioOutput {
     let sampleRate: Int
 
+    /**
+     Whether playback was started and not paused.
+     */
+    private(set) var isPlaying = false
+
+    /**
+     Called on the queue when the engine had to be restarted. The samples
+     enqueued before may have been lost.
+     */
+    var onReset: (() -> Void)?
+
     private let queue: DispatchQueue
     private let engine = AVAudioEngine()
     private let node = AVAudioPlayerNode()
     private let format: AVAudioFormat
-    private var isPlaying = false
     private var configurationObserver: NSObjectProtocol?
 
     /**
@@ -56,9 +66,7 @@ final class AudioOutput {
                 return
             }
             self.queue.async {
-                if self.isPlaying {
-                    self.startEngine()
-                }
+                self.restartEngine()
             }
         }
     }
@@ -128,6 +136,15 @@ final class AudioOutput {
         }
 
         self.node.scheduleBuffer(buffer, completionHandler: nil)
+    }
+
+    private func restartEngine() {
+        // The engine stopped and its output may have a new format now
+        self.engine.connect(self.engine.mainMixerNode, to: self.engine.outputNode, format: nil)
+        if self.isPlaying {
+            self.startEngine()
+        }
+        self.onReset?()
     }
 
     private func startEngine() {
