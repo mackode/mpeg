@@ -91,9 +91,9 @@ final class Buffer {
     var bitIndex: Int = 0
 
     /**
-     Total size of the data source if known, `0` otherwise.
+     Size of the whole data of fixed memory and external sources.
      */
-    var totalSize: Int = 0
+    private(set) var totalSize: Int = 0
 
     /**
      Whether data that has already been read is discarded when new data is
@@ -342,7 +342,11 @@ final class Buffer {
             }
         }
 
-        if self.endSignaled || (self.totalSize != 0 && self.length == self.totalSize) {
+        // Ring and append buffers end when signaled, the others when all of
+        // their data is in the buffer
+        let isComplete = (self.mode == .fixedMemory || self.mode == .source) &&
+            self.totalSize != 0 && self.length == self.totalSize
+        if self.endSignaled || isComplete {
             self.hasEnded = true
         }
         return false
