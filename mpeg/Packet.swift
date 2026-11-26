@@ -9,11 +9,18 @@
 import Foundation
 
 /**
- 
+ Demuxed MPEG-PS packet.
+
+ The type maps directly to the various MPEG-PES start codes (see
+ `PacketTypes`). `pts` is the presentation time stamp of the packet in
+ seconds - not all packets have one.
  */
 struct Packet {
-    var data: [UInt8]
-    var length: UInt32
     var type: UInt8
-    var pts: Double
+    var pts: Double?
+    var data: [UInt8]
+
+    var length: Int {
+        return self.data.count
+    }
 }

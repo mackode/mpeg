@@ -9,42 +9,102 @@
 import Foundation
 
 /**
- 
+ Reads a media file in chunks on demand, so the whole file never has to be
+ kept in memory. Used as the data source of a `Buffer` (see
+ `Buffer.streaming(url:)`), which calls `load(into:)` whenever it needs more
+ data and `seek(to:)` when the demuxer jumps around in the file.
  */
-class MediaStreamReader: NSObject, StreamDelegate {
-    var mediaFileUrl = Bundle.main.url(forResource: "bjork-all-is-full-of-love", withExtension: "mpg")
-    var inputStream: InputStream
+final class MediaStreamReader {
+    let url: URL
 
-    override init() {
-        self.inputStream = InputStream.init(url: mediaFileUrl!)!
-        super.init()
+    /**
+     Size of the file in bytes.
+     */
+    let size: Int
 
-        self.inputStream.delegate = self
-        self.inputStream.schedule(in: RunLoop.current, forMode: .default)
+    /**
+     Position in the file of the next byte to be read.
+     */
+    private(set) var offset: Int = 0
+
+    private var inputStream: InputStream
+
+    init?(url: URL) {
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
+            let size = (attributes[.size] as? NSNumber)?.intValue,
+            let inputStream = InputStream(url: url) else {
+            return nil
+        }
+
+        inputStream.open()
+        if inputStream.streamStatus != .open {
+            return nil
+        }
+
+        self.url = url
+        self.size = size
+        self.inputStream = inputStream
     }
 
-    func start() {
-        self.inputStream.open()
+    deinit {
+        self.inputStream.close()
     }
 
-    func stream(_ stream: Stream, handle eventCode: Stream.Event) {
-        switch eventCode {
-        case [], .openCompleted, .errorOccurred, .endEncountered, .hasSpaceAvailable:
-            break
-        case .hasBytesAvailable:
-            self.read()
-        default:
-            break
+    /**
+     Fills the free space of `buffer` with the next chunk of the file.
+     */
+    func load(into buffer: Buffer) {
+        buffer.load { destination, maxLength in
+            let bytesRead = self.inputStream.read(destination, maxLength: maxLength)
+            if bytesRead < 0, let error = self.inputStream.streamError {
+                print("MediaStreamReader: \(error)")
+            }
+
+            self.offset += max(bytesRead, 0)
+            return bytesRead
         }
     }
 
-    func read() {
-        let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: 1024 * 5)
-        let numberOfBytesRead = self.inputStream.read(buffer, maxLength: 1024 * 5)
+    /**
+     Moves to the given position in the file.
+     */
+    func seek(to offset: Int) {
+        let offset = min(max(offset, 0), self.size)
 
-        if numberOfBytesRead < 0, let error = self.inputStream.streamError {
-            print(error)
+        // A stream that has reached its end stays there, even after changing
+        // its offset - start over with a fresh one in that case.
+        if self.inputStream.streamStatus == .atEnd || self.inputStream.streamStatus == .error {
+            self.reopen()
         }
+
+        if self.inputStream.setProperty(NSNumber(value: offset), forKey: .fileCurrentOffsetKey) {
+            self.offset = offset
+            return
+        }
+
+        // The stream does not support seeking - read from the start and skip
+        // ahead
+        self.reopen()
+
+        var scratch = [UInt8](repeating: 0, count: 64 * 1024)
+        while self.offset < offset {
+            let bytesRead = self.inputStream.read(&scratch, maxLength: min(scratch.count, offset - self.offset))
+            if bytesRead <= 0 {
+                break
+            }
+            self.offset += bytesRead
+        }
+    }
+
+    private func reopen() {
+        self.inputStream.close()
+        self.offset = 0
+
+        guard let inputStream = InputStream(url: self.url) else {
+            return
+        }
+        inputStream.open()
+        self.inputStream = inputStream
     }
 
 }
