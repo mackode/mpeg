@@ -249,13 +249,23 @@ final class Player {
     }
 
     /**
-     Pixel aspect ratio (pixel width / height) of the video stream.
+     Pixel aspect ratio of the video stream as defined by MPEG-1: the height
+     of a pixel divided by its width, 1 for square pixels.
      */
     var pixelAspectRatio: Double {
         guard self.initDecoders(), let videoDecoder = self.videoDecoder, videoDecoder.hasHeader else {
             return 0
         }
         return videoDecoder.pixelAspectRatio
+    }
+
+    /**
+     Width divided by height of the displayed video, taking non-square pixels
+     into account. 0 if not known.
+     */
+    var displayAspectRatio: Double {
+        let height = Double(self.height) * self.pixelAspectRatio
+        return height > 0 ? Double(self.width) / height : 0
     }
 
     /**

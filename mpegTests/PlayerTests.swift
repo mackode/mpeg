@@ -21,6 +21,7 @@ class PlayerTests: XCTestCase {
         XCTAssertEqual(player.height, Fixture.height)
         XCTAssertEqual(player.framerate, Fixture.framerate)
         XCTAssertEqual(player.pixelAspectRatio, 1.0)
+        XCTAssertEqual(player.displayAspectRatio, 128.0 / 72.0, accuracy: 0.0001)
         XCTAssertEqual(player.samplerate, Fixture.samplerate)
         XCTAssertEqual(try XCTUnwrap(player.duration), Fixture.duration, accuracy: 0.0001)
         XCTAssertTrue(player.probe(size: 1024 * 1024))

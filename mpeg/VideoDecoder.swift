@@ -493,8 +493,17 @@ struct Motion {
 final class VideoDecoder {
     let buffer: Buffer
 
+    /**
+     Frames per second, 0 if not known yet.
+     */
     private(set) var framerate: Double = 0.0
+
+    /**
+     Height of a pixel divided by its width, 1 for square pixels. 0 if not
+     known yet.
+     */
     private(set) var pixelAspectRatio: Double = 0.0
+
     private var currentTime: Double = 0.0
     private var framesDecoded: Int = 0
     private var width: Int = 0
