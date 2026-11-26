@@ -21,6 +21,7 @@
 		01D24FBB2322FDF300BD31E4 /* AudioDecoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01D24FBA2322FDF300BD31E4 /* AudioDecoder.swift */; };
 		01E4D135232C23D4006F07FD /* bjork-all-is-full-of-love.mpg in Resources */ = {isa = PBXBuildFile; fileRef = 01E4D134232C23D4006F07FD /* bjork-all-is-full-of-love.mpg */; };
 		01E55BA1232D833200C179D9 /* MediaStreamReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01E55BA0232D833200C179D9 /* MediaStreamReader.swift */; };
+		0BD56A9F421E590A3A51D5EA /* Frame.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B456CC30AAB82080D5AE3D8 /* Frame.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -52,6 +53,7 @@
 		01D24FBA2322FDF300BD31E4 /* AudioDecoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioDecoder.swift; sourceTree = "<group>"; };
 		01E4D134232C23D4006F07FD /* bjork-all-is-full-of-love.mpg */ = {isa = PBXFileReference; lastKnownFileType = video.mpeg; path = "bjork-all-is-full-of-love.mpg"; sourceTree = "<group>"; };
 		01E55BA0232D833200C179D9 /* MediaStreamReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaStreamReader.swift; sourceTree = "<group>"; };
+		0B456CC30AAB82080D5AE3D8 /* Frame.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Frame.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -107,6 +109,7 @@
 				01D24FB52322FDD300BD31E4 /* Demuxer.swift */,
 				01D24FB72322FDE300BD31E4 /* VideoDecoder.swift */,
 				01D24FBA2322FDF300BD31E4 /* AudioDecoder.swift */,
+				0B456CC30AAB82080D5AE3D8 /* Frame.swift */,
 			);
 			path = mpeg;
 			sourceTree = "<group>";
@@ -239,6 +242,7 @@
 				01D24FB82322FDE300BD31E4 /* VideoDecoder.swift in Sources */,
 				01D24F962322FCD600BD31E4 /* ContentView.swift in Sources */,
 				01734A742326E73F00ADFF5F /* Packet.swift in Sources */,
+				0BD56A9F421E590A3A51D5EA /* Frame.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

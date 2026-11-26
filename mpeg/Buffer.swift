@@ -68,6 +68,9 @@ final class Buffer {
     private(set) var mode: Mode
     private(set) var hasEnded: Bool = false
 
+    // Set by signalEnd(), cleared when more data is written
+    private var endSignaled: Bool = false
+
     /**
      Current read position in bits.
      */
@@ -204,6 +207,7 @@ final class Buffer {
         }
         self.length += count
         self.hasEnded = false
+        self.endSignaled = false
         return count
     }
 
@@ -247,6 +251,7 @@ final class Buffer {
      */
     func signalEnd() {
         self.totalSize = self.length
+        self.endSignaled = true
     }
 
     /**
@@ -275,6 +280,7 @@ final class Buffer {
             self.bitIndex = 0
             self.length = 0
             self.totalSize = 0
+            self.endSignaled = false
         } else if position < self.length {
             self.bitIndex = position << 3
         }
@@ -322,7 +328,7 @@ final class Buffer {
             }
         }
 
-        if self.totalSize != 0 && self.length == self.totalSize {
+        if self.endSignaled || (self.totalSize != 0 && self.length == self.totalSize) {
             self.hasEnded = true
         }
         return false
