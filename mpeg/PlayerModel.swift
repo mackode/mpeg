@@ -291,6 +291,9 @@ final class PlayerModel: ObservableObject {
 
     private func decode(tick: Double) {
         guard let player = self.player else {
+            DispatchQueue.main.async {
+                self.isDecoding = false
+            }
             return
         }
 
