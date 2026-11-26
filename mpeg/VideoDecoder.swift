@@ -541,6 +541,12 @@ final class VideoDecoder {
 
     private var hasReferenceFrame: Bool = false
 
+    // Number of reference frames decoded since the start or a rewind, up to 2
+    private var referenceFrameCount: Int = 0
+
+    // Whether the last picture was decoded, i.e. had a supported type
+    private var pictureDecoded: Bool = false
+
     /**
      "No delay" mode. When enabled, the decoder assumes that the video does
      *not* contain any B-Frames. This is useful for reducing lag when
@@ -625,7 +631,7 @@ final class VideoDecoder {
             return self.currentTime
         }
         set {
-            self.framesDecoded = Int(self.framerate * newValue)
+            self.framesDecoded = Int((self.framerate * newValue).rounded())
             self.currentTime = newValue
         }
     }
@@ -642,6 +648,7 @@ final class VideoDecoder {
         self.currentTime = 0
         self.framesDecoded = 0
         self.hasReferenceFrame = false
+        self.referenceFrameCount = 0
         self.startCode = nil
     }
 
@@ -692,10 +699,26 @@ final class VideoDecoder {
 
             self.decodePicture()
 
+            if !self.pictureDecoded {
+                // Unsupported picture, continue with the next one
+                continue
+            }
+
+            let isReference = self.pictureType != PictureTypes.b
+            if isReference && self.referenceFrameCount < 2 {
+                self.referenceFrameCount += 1
+            }
+
             if self.noDelay {
                 frame = self.frameBackward
-            } else if self.pictureType == PictureTypes.b {
-                frame = self.frameCurrent
+            } else if !isReference {
+                // B-pictures are predicted from the previous and the next
+                // reference frame. Right after a rewind or seek the previous
+                // one is missing (open GOP), so the picture can not be
+                // decoded correctly - skip it.
+                if self.referenceFrameCount >= 2 {
+                    frame = self.frameCurrent
+                }
             } else if self.hasReferenceFrame {
                 frame = self.frameForward
             } else {
@@ -792,6 +815,7 @@ final class VideoDecoder {
     }
 
     private func decodePicture() {
+        self.pictureDecoded = false
         self.buffer.skip(10) // skip temporalReference
         self.pictureType = self.buffer.read(3)
         self.buffer.skip(16) // skip vbv_delay
@@ -825,6 +849,8 @@ final class VideoDecoder {
             }
             self.motionBackward.rSize = fCode - 1
         }
+
+        self.pictureDecoded = true
 
         let frameTemp = self.frameForward
         if self.pictureType == PictureTypes.intra || self.pictureType == PictureTypes.predictive {

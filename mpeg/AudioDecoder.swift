@@ -393,7 +393,7 @@ final class AudioDecoder {
             return self.currentTime
         }
         set {
-            self.samplesDecoded = Int(newValue * Double(AudioConsts.sampleRate[self.samplerateIndex]))
+            self.samplesDecoded = Int((newValue * Double(AudioConsts.sampleRate[self.samplerateIndex])).rounded())
             self.currentTime = newValue
         }
     }
