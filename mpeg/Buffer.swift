@@ -27,6 +27,20 @@ struct VLC {
 }
 
 /**
+ A VLC lookup table copied to memory that is never freed. Reading through a
+ pointer is a lot faster than through an array in unoptimized builds.
+ */
+struct VLCTable {
+    let nodes: UnsafePointer<VLC>
+
+    init(_ nodes: [VLC]) {
+        let pointer = UnsafeMutablePointer<VLC>.allocate(capacity: nodes.count)
+        pointer.initialize(from: nodes, count: nodes.count)
+        self.nodes = UnsafePointer(pointer)
+    }
+}
+
+/**
  Bit reader and data source used by the demuxer and the decoders.
 
  A buffer can be backed by:
@@ -473,12 +487,37 @@ final class Buffer {
     /**
      Reads a variable length code using the given lookup table.
      */
-    func readVLC(_ table: [VLC]) -> Int {
-        var state = table[0 + self.readBit()]
-        while state.index > 0 {
-            state = table[state.index + self.readBit()]
+    func readVLC(_ table: VLCTable) -> Int {
+        // Work on local copies of the read state - this is called for most
+        // bits of a video stream and accessing properties is comparably slow
+        // in unoptimized builds
+        let nodes = table.nodes
+        var bytes = self.bytes
+        var bitCount = self.length << 3
+        var bitIndex = self.bitIndex
+        var index = 0
+
+        while true {
+            let bit: Int
+            if bitIndex < bitCount {
+                bit = (Int(bytes[bitIndex >> 3]) >> (7 - (bitIndex & 7))) & 1
+                bitIndex += 1
+            } else {
+                // Out of data, the slow path may load more
+                self.bitIndex = bitIndex
+                bit = self.readBit()
+                bytes = self.bytes
+                bitCount = self.length << 3
+                bitIndex = self.bitIndex
+            }
+
+            let state = nodes[index + bit]
+            if state.index <= 0 {
+                self.bitIndex = bitIndex
+                return state.value
+            }
+            index = state.index
         }
-        return state.value
     }
 
     /**

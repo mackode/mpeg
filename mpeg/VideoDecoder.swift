@@ -198,15 +198,6 @@ class VideoConsts {
         VLC(       0,     0x16), VLC(       0,     0x1a),  //  10: 0000 1x
     ]
 
-    /**
-     Macroblock type tables by picture type
-     */
-    static let macroblockType: [[VLC]] = [
-        [],
-        macroblockTypeIntra,
-        macroblockTypePredictive,
-        macroblockTypeB
-    ]
 
     /**
      Coded block pattern - which of the 6 blocks of a macroblock are coded
@@ -347,14 +338,6 @@ class VideoConsts {
         VLC(       0,        8), VLC(      -1,        0),  //   8: 1111 111x
     ]
 
-    /**
-     DC size tables by plane (Y, Cr, Cb)
-     */
-    static let dctSize: [[VLC]] = [
-        dctSizeLuminance,
-        dctSizeChrominance,
-        dctSizeChrominance
-    ]
 
     /**
      DCT coefficients, run (0xff00) and level (0x00ff). Decoded values are
@@ -474,6 +457,23 @@ class VideoConsts {
         VLC(       0,   0x1e01), VLC(       0,   0x1d01),  // 110: 0000 0000 0001 110x
         VLC(       0,   0x1c01), VLC(       0,   0x1b01),  // 111: 0000 0000 0001 111x
     ]
+
+    static let macroblockAddressIncrementTable = VLCTable(macroblockAddressIncrement)
+    static let codeBlockPatternTable = VLCTable(codeBlockPattern)
+    static let motionTable = VLCTable(motion)
+    static let dctSizeLuminanceTable = VLCTable(dctSizeLuminance)
+    static let dctSizeChrominanceTable = VLCTable(dctSizeChrominance)
+    static let dctCoeffTable = VLCTable(dctCoeff)
+
+    /**
+     Macroblock type tables by picture type
+     */
+    static let macroblockTypeTables = [
+        VLCTable([VLC(-1, 0), VLC(-1, 0)]),
+        VLCTable(macroblockTypeIntra),
+        VLCTable(macroblockTypePredictive),
+        VLCTable(macroblockTypeB)
+    ]
 }
 
 /**
@@ -534,12 +534,22 @@ final class VideoDecoder {
     private var frameBackward: Frame! = nil
 
     private let blockData: UnsafeMutablePointer<Int>
+    private let idctOutput: UnsafeMutablePointer<Int>
     private let intraQuantMatrix: UnsafeMutablePointer<Int>
     private let nonIntraQuantMatrix: UnsafeMutablePointer<Int>
     private let zigZag: UnsafeMutablePointer<Int>
     private let premultiplierMatrix: UnsafeMutablePointer<Int>
 
     private var hasReferenceFrame: Bool = false
+
+    // VLC tables, kept by the decoder for fast access
+    private let macroblockAddressIncrementTable = VideoConsts.macroblockAddressIncrementTable
+    private let macroblockTypeTables = VideoConsts.macroblockTypeTables
+    private let codeBlockPatternTable = VideoConsts.codeBlockPatternTable
+    private let motionTable = VideoConsts.motionTable
+    private let dctSizeLuminanceTable = VideoConsts.dctSizeLuminanceTable
+    private let dctSizeChrominanceTable = VideoConsts.dctSizeChrominanceTable
+    private let dctCoeffTable = VideoConsts.dctCoeffTable
 
     // Number of reference frames decoded since the start or a rewind, up to 2
     private var referenceFrameCount: Int = 0
@@ -563,6 +573,8 @@ final class VideoDecoder {
 
         self.blockData = UnsafeMutablePointer<Int>.allocate(capacity: 64)
         self.blockData.initialize(repeating: 0, count: 64)
+        self.idctOutput = UnsafeMutablePointer<Int>.allocate(capacity: 64)
+        self.idctOutput.initialize(repeating: 0, count: 64)
         self.intraQuantMatrix = UnsafeMutablePointer<Int>.allocate(capacity: 64)
         self.intraQuantMatrix.initialize(repeating: 0, count: 64)
         self.nonIntraQuantMatrix = UnsafeMutablePointer<Int>.allocate(capacity: 64)
@@ -583,6 +595,7 @@ final class VideoDecoder {
 
     deinit {
         self.blockData.deallocate()
+        self.idctOutput.deallocate()
         self.intraQuantMatrix.deallocate()
         self.nonIntraQuantMatrix.deallocate()
         self.zigZag.deallocate()
@@ -906,16 +919,16 @@ final class VideoDecoder {
     private func decodeMacroblock() {
         // Decode increment
         var increment = 0
-        var t = self.buffer.readVLC(VideoConsts.macroblockAddressIncrement)
+        var t = self.buffer.readVLC(self.macroblockAddressIncrementTable)
 
         while t == 34 {
             // macroblock_stuffing
-            t = self.buffer.readVLC(VideoConsts.macroblockAddressIncrement)
+            t = self.buffer.readVLC(self.macroblockAddressIncrementTable)
         }
         while t == 35 {
             // macroblock_escape
             increment += 33
-            t = self.buffer.readVLC(VideoConsts.macroblockAddressIncrement)
+            t = self.buffer.readVLC(self.macroblockAddressIncrementTable)
         }
         increment += t
 
@@ -962,7 +975,7 @@ final class VideoDecoder {
         }
 
         // Process the current macroblock
-        let table = VideoConsts.macroblockType[self.pictureType]
+        let table = self.macroblockTypeTables[self.pictureType]
         self.macroblockType = self.buffer.readVLC(table)
 
         self.macroblockIntra = (self.macroblockType & 0x01) != 0
@@ -992,7 +1005,7 @@ final class VideoDecoder {
 
         // Decode blocks
         let cbp = ((self.macroblockType & 0x02) != 0)
-            ? self.buffer.readVLC(VideoConsts.codeBlockPattern)
+            ? self.buffer.readVLC(self.codeBlockPatternTable)
             : (self.macroblockIntra ? 0x3F : 0)
 
         var mask = 0x20
@@ -1025,7 +1038,7 @@ final class VideoDecoder {
 
     private func decodeMotionVector(rSize: Int, motion: Int) -> Int {
         let fscale = 1 << rSize
-        let mCode = self.buffer.readVLC(VideoConsts.motion)
+        let mCode = self.buffer.readVLC(self.motionTable)
         var d: Int
 
         if mCode != 0 && fscale != 1 {
@@ -1081,19 +1094,19 @@ final class VideoDecoder {
 
     private func copyMacroblock(from s: Frame, motionH: Int, motionV: Int) {
         let d = self.frameCurrent!
-        self.processMacroblock(s.y, d.y, motionH, motionV, 16, false)
-        self.processMacroblock(s.cr, d.cr, motionH / 2, motionV / 2, 8, false)
-        self.processMacroblock(s.cb, d.cb, motionH / 2, motionV / 2, 8, false)
+        self.processMacroblock(s.y.data, d.y.data, motionH, motionV, 16, false)
+        self.processMacroblock(s.cr.data, d.cr.data, motionH / 2, motionV / 2, 8, false)
+        self.processMacroblock(s.cb.data, d.cb.data, motionH / 2, motionV / 2, 8, false)
     }
 
     private func interpolateMacroblock(from s: Frame, motionH: Int, motionV: Int) {
         let d = self.frameCurrent!
-        self.processMacroblock(s.y, d.y, motionH, motionV, 16, true)
-        self.processMacroblock(s.cr, d.cr, motionH / 2, motionV / 2, 8, true)
-        self.processMacroblock(s.cb, d.cb, motionH / 2, motionV / 2, 8, true)
+        self.processMacroblock(s.y.data, d.y.data, motionH, motionV, 16, true)
+        self.processMacroblock(s.cr.data, d.cr.data, motionH / 2, motionV / 2, 8, true)
+        self.processMacroblock(s.cb.data, d.cb.data, motionH / 2, motionV / 2, 8, true)
     }
 
-    private func processMacroblock(_ source: Plane, _ destination: Plane, _ motionH: Int, _ motionV: Int, _ blockSize: Int, _ interpolate: Bool) {
+    private func processMacroblock(_ s: UnsafeMutablePointer<UInt8>, _ d: UnsafeMutablePointer<UInt8>, _ motionH: Int, _ motionV: Int, _ blockSize: Int, _ interpolate: Bool) {
         let dw = self.mbWidth * blockSize
 
         let hp = motionH >> 1
@@ -1118,24 +1131,22 @@ final class VideoDecoder {
             return // corrupt video
         }
 
-        let s = source.data
-        let d = destination.data
         let scan = dw - blockSize
+        let end = di + blockSize * dw
 
+        // The loops are written out for every case, with while loops, to keep
+        // them fast in unoptimized builds as well
         switch (interpolate, oddH, oddV) {
         case (false, false, false):
-            for _ in 0..<blockSize {
-                for _ in 0..<blockSize {
-                    d[di] = s[si]
-                    si += 1
-                    di += 1
-                }
-                si += scan
-                di += scan
+            while di < end {
+                memcpy(d + di, s + si, blockSize)
+                si += dw
+                di += dw
             }
         case (false, false, true):
-            for _ in 0..<blockSize {
-                for _ in 0..<blockSize {
+            while di < end {
+                let rowEnd = di + blockSize
+                while di < rowEnd {
                     d[di] = UInt8(truncatingIfNeeded: (Int(s[si]) + Int(s[si + dw]) + 1) >> 1)
                     si += 1
                     di += 1
@@ -1144,8 +1155,9 @@ final class VideoDecoder {
                 di += scan
             }
         case (false, true, false):
-            for _ in 0..<blockSize {
-                for _ in 0..<blockSize {
+            while di < end {
+                let rowEnd = di + blockSize
+                while di < rowEnd {
                     d[di] = UInt8(truncatingIfNeeded: (Int(s[si]) + Int(s[si + 1]) + 1) >> 1)
                     si += 1
                     di += 1
@@ -1154,8 +1166,9 @@ final class VideoDecoder {
                 di += scan
             }
         case (false, true, true):
-            for _ in 0..<blockSize {
-                for _ in 0..<blockSize {
+            while di < end {
+                let rowEnd = di + blockSize
+                while di < rowEnd {
                     d[di] = UInt8(truncatingIfNeeded: (Int(s[si]) + Int(s[si + 1]) + Int(s[si + dw]) + Int(s[si + dw + 1]) + 2) >> 2)
                     si += 1
                     di += 1
@@ -1164,8 +1177,9 @@ final class VideoDecoder {
                 di += scan
             }
         case (true, false, false):
-            for _ in 0..<blockSize {
-                for _ in 0..<blockSize {
+            while di < end {
+                let rowEnd = di + blockSize
+                while di < rowEnd {
                     d[di] = UInt8(truncatingIfNeeded: (Int(d[di]) + Int(s[si]) + 1) >> 1)
                     si += 1
                     di += 1
@@ -1174,8 +1188,9 @@ final class VideoDecoder {
                 di += scan
             }
         case (true, false, true):
-            for _ in 0..<blockSize {
-                for _ in 0..<blockSize {
+            while di < end {
+                let rowEnd = di + blockSize
+                while di < rowEnd {
                     let value = (Int(s[si]) + Int(s[si + dw]) + 1) >> 1
                     d[di] = UInt8(truncatingIfNeeded: (Int(d[di]) + value + 1) >> 1)
                     si += 1
@@ -1185,8 +1200,9 @@ final class VideoDecoder {
                 di += scan
             }
         case (true, true, false):
-            for _ in 0..<blockSize {
-                for _ in 0..<blockSize {
+            while di < end {
+                let rowEnd = di + blockSize
+                while di < rowEnd {
                     let value = (Int(s[si]) + Int(s[si + 1]) + 1) >> 1
                     d[di] = UInt8(truncatingIfNeeded: (Int(d[di]) + value + 1) >> 1)
                     si += 1
@@ -1196,8 +1212,9 @@ final class VideoDecoder {
                 di += scan
             }
         case (true, true, true):
-            for _ in 0..<blockSize {
-                for _ in 0..<blockSize {
+            while di < end {
+                let rowEnd = di + blockSize
+                while di < rowEnd {
                     let value = (Int(s[si]) + Int(s[si + 1]) + Int(s[si + dw]) + Int(s[si + dw + 1]) + 2) >> 2
                     d[di] = UInt8(truncatingIfNeeded: (Int(d[di]) + value + 1) >> 1)
                     si += 1
@@ -1219,7 +1236,7 @@ final class VideoDecoder {
             // DC prediction
             let planeIndex = block > 3 ? block - 3 : 0
             let predictor = self.dcPredictor[planeIndex]
-            let dctSize = self.buffer.readVLC(VideoConsts.dctSize[planeIndex])
+            let dctSize = self.buffer.readVLC(planeIndex == 0 ? self.dctSizeLuminanceTable : self.dctSizeChrominanceTable)
 
             // Read DC coeff
             if dctSize > 0 {
@@ -1246,30 +1263,36 @@ final class VideoDecoder {
         }
 
         // Decode AC coefficients (+DC for non-intra)
+        let buffer = self.buffer
+        let dctCoeffTable = self.dctCoeffTable
+        let zigZag = self.zigZag
+        let premultiplierMatrix = self.premultiplierMatrix
+        let intra = self.macroblockIntra
+        let quantizerScale = self.quantizerScale
         var level = 0
         while true {
             var run = 0
-            let coeff = self.buffer.readVLC(VideoConsts.dctCoeff)
+            let coeff = buffer.readVLC(dctCoeffTable)
 
-            if coeff == 0x0001 && n > 0 && self.buffer.readBit() == 0 {
+            if coeff == 0x0001 && n > 0 && buffer.readBit() == 0 {
                 // end_of_block
                 break
             }
             if coeff == 0xFFFF {
                 // escape
-                run = self.buffer.read(6)
-                level = self.buffer.read(8)
+                run = buffer.read(6)
+                level = buffer.read(8)
                 if level == 0 {
-                    level = self.buffer.read(8)
+                    level = buffer.read(8)
                 } else if level == 128 {
-                    level = self.buffer.read(8) - 256
+                    level = buffer.read(8) - 256
                 } else if level > 128 {
                     level = level - 256
                 }
             } else {
                 run = coeff >> 8
                 level = coeff & 0xFF
-                if self.buffer.readBit() != 0 {
+                if buffer.readBit() != 0 {
                     level = -level
                 }
             }
@@ -1281,15 +1304,15 @@ final class VideoDecoder {
                 return
             }
 
-            let deZigZagged = self.zigZag[n]
+            let deZigZagged = zigZag[n]
             n += 1
 
             // Dequantize, oddify, clip
             level <<= 1
-            if !self.macroblockIntra {
+            if !intra {
                 level += (level < 0 ? -1 : 1)
             }
-            level = (level * self.quantizerScale * quantMatrix[deZigZagged]) >> 4
+            level = (level * quantizerScale * quantMatrix[deZigZagged]) >> 4
             if (level & 1) == 0 {
                 level -= level > 0 ? 1 : -1
             }
@@ -1300,7 +1323,7 @@ final class VideoDecoder {
             }
 
             // Save premultiplied coefficient
-            blockData[deZigZagged] = level * self.premultiplierMatrix[deZigZagged]
+            blockData[deZigZagged] = level * premultiplierMatrix[deZigZagged]
         }
 
         // Move block to its place
@@ -1326,13 +1349,15 @@ final class VideoDecoder {
 
         let s = blockData
         let scan = dw - 8
+        let end = di + 8 * dw
         var si = 0
         if self.macroblockIntra {
             // Overwrite (no prediction)
             if n == 1 {
                 let clamped = Frame.clamp((s[0] + 128) >> 8)
-                for _ in 0..<8 {
-                    for _ in 0..<8 {
+                while di < end {
+                    let rowEnd = di + 8
+                    while di < rowEnd {
                         d[di] = clamped
                         di += 1
                     }
@@ -1340,23 +1365,26 @@ final class VideoDecoder {
                 }
                 s[0] = 0
             } else {
-                VideoDecoder.idct(s)
-                for _ in 0..<8 {
-                    for _ in 0..<8 {
-                        d[di] = Frame.clamp(s[si])
+                let o = self.idctOutput
+                VideoDecoder.idct(s, o)
+                while di < end {
+                    let rowEnd = di + 8
+                    while di < rowEnd {
+                        d[di] = Frame.clamp(o[si])
                         si += 1
                         di += 1
                     }
                     di += scan
                 }
-                VideoDecoder.clear(s)
+                VideoDecoder.clearCoefficients(s, count: n, zigZag: zigZag)
             }
         } else {
             // Add data to the predicted macroblock
             if n == 1 {
                 let value = (s[0] + 128) >> 8
-                for _ in 0..<8 {
-                    for _ in 0..<8 {
+                while di < end {
+                    let rowEnd = di + 8
+                    while di < rowEnd {
                         d[di] = Frame.clamp(Int(d[di]) + value)
                         di += 1
                     }
@@ -1364,23 +1392,30 @@ final class VideoDecoder {
                 }
                 s[0] = 0
             } else {
-                VideoDecoder.idct(s)
-                for _ in 0..<8 {
-                    for _ in 0..<8 {
-                        d[di] = Frame.clamp(Int(d[di]) + s[si])
+                let o = self.idctOutput
+                VideoDecoder.idct(s, o)
+                while di < end {
+                    let rowEnd = di + 8
+                    while di < rowEnd {
+                        d[di] = Frame.clamp(Int(d[di]) + o[si])
                         si += 1
                         di += 1
                     }
                     di += scan
                 }
-                VideoDecoder.clear(s)
+                VideoDecoder.clearCoefficients(s, count: n, zigZag: zigZag)
             }
         }
     }
 
-    private static func idct(_ block: UnsafeMutablePointer<Int>) {
+    /**
+     Inverse DCT of the coefficients in `block` into `out`. `block` is not
+     modified.
+     */
+    private static func idct(_ block: UnsafeMutablePointer<Int>, _ out: UnsafeMutablePointer<Int>) {
         // Transform columns
-        for i in 0..<8 {
+        var i = 0
+        while i < 8 {
             let b1 = block[4 * 8 + i]
             let b3 = block[2 * 8 + i] + block[6 * 8 + i]
             let b4 = block[5 * 8 + i] - block[3 * 8 + i]
@@ -1399,50 +1434,64 @@ final class VideoDecoder {
             let y5 = x1 - x2
             let y6 = x3 - b3
             let y7 = -x0 - ((b4 * 473 + b6 * 196 + 128) >> 8)
-            block[0 * 8 + i] = b7 + y4
-            block[1 * 8 + i] = x4 + y3
-            block[2 * 8 + i] = y5 - x0
-            block[3 * 8 + i] = y6 - y7
-            block[4 * 8 + i] = y6 + y7
-            block[5 * 8 + i] = x0 + y5
-            block[6 * 8 + i] = y3 - x4
-            block[7 * 8 + i] = y4 - b7
+            out[0 * 8 + i] = b7 + y4
+            out[1 * 8 + i] = x4 + y3
+            out[2 * 8 + i] = y5 - x0
+            out[3 * 8 + i] = y6 - y7
+            out[4 * 8 + i] = y6 + y7
+            out[5 * 8 + i] = x0 + y5
+            out[6 * 8 + i] = y3 - x4
+            out[7 * 8 + i] = y4 - b7
+            i += 1
         }
 
         // Transform rows
-        for row in 0..<8 {
-            let i = row * 8
-            let b1 = block[4 + i]
-            let b3 = block[2 + i] + block[6 + i]
-            let b4 = block[5 + i] - block[3 + i]
-            let tmp1 = block[1 + i] + block[7 + i]
-            let tmp2 = block[3 + i] + block[5 + i]
-            let b6 = block[1 + i] - block[7 + i]
+        i = 0
+        while i < 64 {
+            let b1 = out[4 + i]
+            let b3 = out[2 + i] + out[6 + i]
+            let b4 = out[5 + i] - out[3 + i]
+            let tmp1 = out[1 + i] + out[7 + i]
+            let tmp2 = out[3 + i] + out[5 + i]
+            let b6 = out[1 + i] - out[7 + i]
             let b7 = tmp1 + tmp2
-            let m0 = block[0 + i]
+            let m0 = out[0 + i]
             let x4 = ((b6 * 473 - b4 * 196 + 128) >> 8) - b7
             let x0 = x4 - (((tmp1 - tmp2) * 362 + 128) >> 8)
             let x1 = m0 - b1
-            let x2 = (((block[2 + i] - block[6 + i]) * 362 + 128) >> 8) - b3
+            let x2 = (((out[2 + i] - out[6 + i]) * 362 + 128) >> 8) - b3
             let x3 = m0 + b1
             let y3 = x1 + x2
             let y4 = x3 + b3
             let y5 = x1 - x2
             let y6 = x3 - b3
             let y7 = -x0 - ((b4 * 473 + b6 * 196 + 128) >> 8)
-            block[0 + i] = (b7 + y4 + 128) >> 8
-            block[1 + i] = (x4 + y3 + 128) >> 8
-            block[2 + i] = (y5 - x0 + 128) >> 8
-            block[3 + i] = (y6 - y7 + 128) >> 8
-            block[4 + i] = (y6 + y7 + 128) >> 8
-            block[5 + i] = (x0 + y5 + 128) >> 8
-            block[6 + i] = (y3 - x4 + 128) >> 8
-            block[7 + i] = (y4 - b7 + 128) >> 8
+            out[0 + i] = (b7 + y4 + 128) >> 8
+            out[1 + i] = (x4 + y3 + 128) >> 8
+            out[2 + i] = (y5 - x0 + 128) >> 8
+            out[3 + i] = (y6 - y7 + 128) >> 8
+            out[4 + i] = (y6 + y7 + 128) >> 8
+            out[5 + i] = (x0 + y5 + 128) >> 8
+            out[6 + i] = (y3 - x4 + 128) >> 8
+            out[7 + i] = (y4 - b7 + 128) >> 8
+            i += 8
         }
     }
 
     private static func clear(_ block: UnsafeMutablePointer<Int>) {
         memset(block, 0, 64 * MemoryLayout<Int>.stride)
+    }
+
+    /**
+     Resets the coefficients of a block after use. Only the first `count`
+     coefficients in zig-zag order can be set.
+     */
+    private static func clearCoefficients(_ block: UnsafeMutablePointer<Int>, count: Int, zigZag: UnsafeMutablePointer<Int>) {
+        var i = 0
+        while i < count {
+            block[zigZag[i]] = 0
+            i += 1
+        }
     }
 
 }

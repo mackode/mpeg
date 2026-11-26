@@ -80,10 +80,10 @@ class BufferTests: XCTestCase {
         // 1 01 00 1
         let buffer = Buffer(data: Data([0b1010_0100]))
 
-        XCTAssertEqual(buffer.readVLC(table), 7)
-        XCTAssertEqual(buffer.readVLC(table), 3)
-        XCTAssertEqual(buffer.readVLC(table), -2)
-        XCTAssertEqual(buffer.readVLC(table), 7)
+        XCTAssertEqual(buffer.readVLC(VLCTable(table)), 7)
+        XCTAssertEqual(buffer.readVLC(VLCTable(table)), 3)
+        XCTAssertEqual(buffer.readVLC(VLCTable(table)), -2)
+        XCTAssertEqual(buffer.readVLC(VLCTable(table)), 7)
     }
 
     func testFixedMemoryCanNotBeWrittenTo() {
