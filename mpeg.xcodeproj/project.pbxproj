@@ -30,6 +30,10 @@
 		0B165E0DCE8918BD46A0A3FB /* PlayerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B47AF28AD9056FEF2696811 /* PlayerTests.swift */; };
 		0BFD7E53B41AF5C877549B90 /* FrameTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B03BD5E6C17FB1F1CE126B4 /* FrameTests.swift */; };
 		0BE262EA13702A61779F325E /* test.mpg in Resources */ = {isa = PBXBuildFile; fileRef = 0B7C96AF06A787B54CCAC314 /* test.mpg */; };
+		0B662A7A0D2A6A76E1BCBD65 /* PlayerModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BB80312C21D337DEA8EB8E6 /* PlayerModel.swift */; };
+		0BE0FE256ED82DD3D9C3A747 /* VideoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B6A1F3128B6B173B6BFB7CB /* VideoView.swift */; };
+		0B867140C097BB16C21A09C7 /* AudioOutput.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BE77BCA7B3AD8D2E56BAD73 /* AudioOutput.swift */; };
+		0B370484B58824501FA6A43E /* FrameImageConverter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B5B935FDFF7F3BCB05C55F9 /* FrameImageConverter.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -70,6 +74,10 @@
 		0B47AF28AD9056FEF2696811 /* PlayerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerTests.swift; sourceTree = "<group>"; };
 		0B03BD5E6C17FB1F1CE126B4 /* FrameTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FrameTests.swift; sourceTree = "<group>"; };
 		0B7C96AF06A787B54CCAC314 /* test.mpg */ = {isa = PBXFileReference; lastKnownFileType = video.mpeg; path = test.mpg; sourceTree = "<group>"; };
+		0BB80312C21D337DEA8EB8E6 /* PlayerModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerModel.swift; sourceTree = "<group>"; };
+		0B6A1F3128B6B173B6BFB7CB /* VideoView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoView.swift; sourceTree = "<group>"; };
+		0BE77BCA7B3AD8D2E56BAD73 /* AudioOutput.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioOutput.swift; sourceTree = "<group>"; };
+		0B5B935FDFF7F3BCB05C55F9 /* FrameImageConverter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FrameImageConverter.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -127,6 +135,10 @@
 				01D24FBA2322FDF300BD31E4 /* AudioDecoder.swift */,
 				0B456CC30AAB82080D5AE3D8 /* Frame.swift */,
 				0B4B063DC7AB20E051BA66C4 /* Player.swift */,
+				0BB80312C21D337DEA8EB8E6 /* PlayerModel.swift */,
+				0B6A1F3128B6B173B6BFB7CB /* VideoView.swift */,
+				0BE77BCA7B3AD8D2E56BAD73 /* AudioOutput.swift */,
+				0B5B935FDFF7F3BCB05C55F9 /* FrameImageConverter.swift */,
 			);
 			path = mpeg;
 			sourceTree = "<group>";
@@ -277,6 +289,10 @@
 				01734A742326E73F00ADFF5F /* Packet.swift in Sources */,
 				0BD56A9F421E590A3A51D5EA /* Frame.swift in Sources */,
 				0B04DF2E5DD963DB44822EA3 /* Player.swift in Sources */,
+				0B662A7A0D2A6A76E1BCBD65 /* PlayerModel.swift in Sources */,
+				0BE0FE256ED82DD3D9C3A747 /* VideoView.swift in Sources */,
+				0B867140C097BB16C21A09C7 /* AudioOutput.swift in Sources */,
+				0B370484B58824501FA6A43E /* FrameImageConverter.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
