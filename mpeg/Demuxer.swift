@@ -291,7 +291,7 @@ final class Demuxer {
             return nil
         }
         let fileSize = self.buffer.size
-        var byteRate = Demuxer.clampedInt(Double(fileSize) / duration)
+        var byteRate = Demuxer.estimate(Double(fileSize) / duration)
 
         var currentTime = self.lastDecodedPts
         var scanSpan = 1.0
@@ -308,8 +308,8 @@ final class Demuxer {
             let currentPosition = self.buffer.tell()
 
             // Estimate byte offset and jump to it.
-            let offset = Demuxer.clampedInt((seekTime - currentTime - scanSpan) * Double(byteRate))
-            var seekPosition = currentPosition + offset
+            let offset = Demuxer.estimate((seekTime - currentTime - scanSpan) * Double(byteRate))
+            var seekPosition = currentPosition &+ offset
             if seekPosition < 0 {
                 seekPosition = 0
             } else if seekPosition > fileSize - 256 {
@@ -333,9 +333,7 @@ final class Demuxer {
                 // the next iteration can be a bit more precise.
                 if pts > seekTime || pts < seekTime - scanSpan {
                     foundPacketWithPts = true
-                    if pts != currentTime {
-                        byteRate = Demuxer.clampedInt(Double(seekPosition - currentPosition) / (pts - currentTime))
-                    }
+                    byteRate = Demuxer.estimate(Double(seekPosition - currentPosition) / (pts - currentTime))
                     currentTime = pts
                     break
                 }
@@ -391,9 +389,7 @@ final class Demuxer {
                 // If we didn't find any packet with a PTS, it probably means
                 // we reached the end of the file. Estimate byteRate and
                 // currentTime accordingly.
-                if duration != currentTime {
-                    byteRate = Demuxer.clampedInt(Double(seekPosition - currentPosition) / (duration - currentTime))
-                }
+                byteRate = Demuxer.estimate(Double(seekPosition - currentPosition) / (duration - currentTime))
                 currentTime = duration
             }
         }
@@ -516,11 +512,17 @@ final class Demuxer {
         self.startCode = nil
     }
 
-    private static func clampedInt(_ value: Double) -> Int {
-        if !value.isFinite {
-            return 0
+    /**
+     Truncates an estimated byte rate or offset to an integer. Like a C cast
+     on x86-64, values that are out of range - e.g. after a division by zero -
+     become Int.min, which makes the next jump go back to the beginning of the
+     file and scan from there.
+     */
+    private static func estimate(_ value: Double) -> Int {
+        if value.isNaN || value >= 9223372036854775808.0 || value < -9223372036854775808.0 {
+            return Int.min
         }
-        return Int(max(min(value, Double(Int32.max)), Double(Int32.min)))
+        return Int(value)
     }
 
 }
